@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
 import TripDetailModal from '../TicketModal';
-import DatePicker from '../DatePicker';
+import DateRangePicker from '../DateRangePicker';
 import { getPlateNumber } from '../../data/mockData';
 
 export default function TripHistoryPage({ 
@@ -19,20 +19,28 @@ export default function TripHistoryPage({
   showToast
 }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDate, setSelectedDate] = useState('');
+  const [dateRange, setDateRange] = useState({ startDate: '', endDate: '' });
   const [selectedTrip, setSelectedTrip] = useState(null);
 
-  // Filtered Trips: Show ONLY completed trips (status === 'Selesai') matching search & selectedDate
+  // Filtered Trips: Show ONLY completed trips (status === 'Selesai') matching search & date range
   const filteredTrips = trips.filter(trip => {
     const isCompleted = trip.status === 'Selesai';
+    const q = searchQuery.toLowerCase();
     const matchesSearch = 
-      trip.borrowerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      trip.vehicleName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      trip.plateNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      trip.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (trip.driverName && trip.driverName.toLowerCase().includes(searchQuery.toLowerCase()));
-    
-    const matchesDate = !selectedDate || trip.date === selectedDate;
+      (trip.borrowerName || '').toLowerCase().includes(q) ||
+      (trip.vehicleName || '').toLowerCase().includes(q) ||
+      (trip.plateNumber || '').toLowerCase().includes(q) ||
+      (trip.department || '').toLowerCase().includes(q) ||
+      (trip.driverName || '').toLowerCase().includes(q);
+
+    const { startDate, endDate } = dateRange;
+    const tripDate = trip.date || '';
+    const matchesDate =
+      !startDate
+        ? true
+        : !endDate || startDate === endDate
+          ? tripDate === startDate
+          : tripDate >= startDate && tripDate <= endDate;
     
     return isCompleted && matchesSearch && matchesDate;
   });
@@ -214,12 +222,12 @@ export default function TripHistoryPage({
 
           {/* Action Group: Filter Tanggal & Export Excel */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            {/* Custom DatePicker Popover Filter */}
-            <DatePicker
-              value={selectedDate}
-              onChange={(newDate) => setSelectedDate(newDate)}
-              placeholder="Filter Tanggal"
-              clearable={true}
+            {/* Date Range Filter */}
+            <DateRangePicker
+              startDate={dateRange.startDate}
+              endDate={dateRange.endDate}
+              onChange={(range) => setDateRange(range)}
+              placeholder="Filter Rentang Tanggal"
               align="left"
             />
 

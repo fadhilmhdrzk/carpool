@@ -109,7 +109,7 @@ export default function AdminDashboardPage({
     setSelectedCompanions([]);
     setSelectedVehicleId('');
     setDestination('');
-    if (onNavigateTo) onNavigateTo('admin-history');
+    if (onNavigateTo) onNavigateTo('admin-vehicles');
   };
 
   return (

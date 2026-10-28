@@ -89,11 +89,36 @@ export default function App() {
             dbTrips.forEach(t => mergedTripsMap.set(String(t.id), t));
 
             (localTrips || []).forEach(lt => {
-              const match = Array.from(mergedTripsMap.values()).find(
-                dt => String(dt.id) === String(lt.id) || 
-                      (String(dt.vehicleId) === String(lt.vehicleId) && dt.borrowerName === lt.borrowerName) ||
-                      (String(dt.vehicleId) === String(lt.vehicleId) && lt.status === 'Selesai' && dt.status === 'Aktif')
-              );
+              const match = Array.from(mergedTripsMap.values()).find(dt => {
+                // 1. Exact ID match (paling aman)
+                if (String(dt.id) === String(lt.id)) return true;
+
+                // 2. Trip baru (local temp ID) cocok dengan DB trip:
+                //    WAJIB dt.status juga 'Aktif' — jangan sampai nyambung ke trip lama yang sudah 'Selesai'
+                if (
+                  String(lt.id).startsWith('trip-') &&
+                  String(dt.vehicleId) === String(lt.vehicleId) &&
+                  dt.borrowerName === lt.borrowerName &&
+                  dt.date === lt.date &&
+                  dt.departureTime === lt.departureTime &&
+                  dt.status === 'Aktif'   // ← kunci: hanya cocokkan dengan DB trip yang masih Aktif
+                ) return true;
+
+                // 3. Local trip sudah 'Selesai' tapi DB masih 'Aktif' → override status ke Selesai
+                //    Wajib cocokkan juga departureTime agar tidak salah match jika peminjam sama
+                //    melakukan 2 perjalanan di hari yang sama (misal: Aulia pagi & siang)
+                if (
+                  String(dt.vehicleId) === String(lt.vehicleId) &&
+                  lt.status === 'Selesai' &&
+                  dt.status === 'Aktif' &&
+                  dt.borrowerName === lt.borrowerName &&
+                  dt.date === lt.date &&
+                  dt.departureTime === lt.departureTime  // ← kunci: bedakan berdasarkan jam berangkat
+                ) return true;
+
+                return false;
+              });
+
               if (match) {
                 mergedTripsMap.set(String(match.id), {
                   ...match,
