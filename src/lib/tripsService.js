@@ -8,6 +8,7 @@ export const mapDbTripToFrontend = (dbTrip) => ({
   companions: dbTrip.companions || [],
   vehicleId: dbTrip.vehicle_id,
   vehicleName: dbTrip.vehicle_name,
+  plateNumber: dbTrip.plate_number || '',
   date: dbTrip.date,
   departureTime: dbTrip.departure_time,
   returnTime: dbTrip.return_time,
@@ -27,6 +28,7 @@ export const mapFrontendTripToDb = (trip) => ({
   companions: trip.companions || [],
   vehicle_id: trip.vehicleId,
   vehicle_name: trip.vehicleName,
+  plate_number: trip.plateNumber || null,
   driver_name: trip.driverName || null,
   date: trip.date,
   departure_time: trip.departureTime,
@@ -92,6 +94,7 @@ export const updateTripInSupabase = async (tripId, vehicleId, updates) => {
     if (updates.ratingDescription !== undefined) dbUpdates.rating_description = updates.ratingDescription;
     if (updates.actualReturnTime !== undefined) dbUpdates.actual_return_time = updates.actualReturnTime;
     if (updates.driverName !== undefined) dbUpdates.driver_name = updates.driverName;
+    if (updates.plateNumber !== undefined) dbUpdates.plate_number = updates.plateNumber;
 
     let query = supabase.from('trips').update(dbUpdates);
     const isNumericId = tripId && !isNaN(Number(tripId)) && typeof Number(tripId) === 'number';

@@ -657,6 +657,7 @@ export default function VehicleStatusPage({
         isOpen={ratingModal.isOpen}
         vehicle={ratingModal.vehicle}
         drivers={drivers.map(d => d.name)}
+        plates={Array.from(new Set(vehicles.map(v => v.plateNumber).filter(Boolean)))}
         onSubmitRating={handleSubmitRating}
         onClose={handleCloseRatingModal}
       />

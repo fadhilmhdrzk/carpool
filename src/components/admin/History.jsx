@@ -86,6 +86,7 @@ export default function TripHistoryPage({
         'Unit / Departemen': t.department,
         'Rekan Pendamping': Array.isArray(t.companions) && t.companions.length > 0 ? t.companions.join(', ') : 'Tanpa Pendamping',
         'Armada Mobil': t.vehicleName,
+        'Nomor Plat': t.plateNumber || getPlateNumber(t.vehicleId, t.vehicleName),
         'Driver Operasional': t.driverName || 'Driver Operasional',
         'Jam Keberangkatan': t.departureTime,
         'Est. Jam Kembali': t.returnTime,
@@ -160,7 +161,7 @@ export default function TripHistoryPage({
               const isEven = R % 2 === 0;
               const style = isEven ? { ...dataStyleEven } : { ...dataStyleOdd };
               
-              if ([0, 1, 7, 8, 9, 11, 12].includes(C)) {
+              if ([0, 1, 6, 8, 9, 10, 12, 13].includes(C)) {
                 style.alignment = { ...style.alignment, horizontal: 'center' };
               } else {
                 style.alignment = { ...style.alignment, horizontal: 'left' };

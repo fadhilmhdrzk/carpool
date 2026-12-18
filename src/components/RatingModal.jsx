@@ -2,13 +2,15 @@ import { useState, useEffect } from 'react';
 import { Star, X, Send, MessageSquare, UserCheck, Car } from 'lucide-react';
 import { AVAILABLE_DRIVERS, AVAILABLE_PLATES } from '../data/mockData';
 
-export default function RatingModal({ isOpen, vehicle, drivers = AVAILABLE_DRIVERS, onSubmitRating, onClose }) {
+export default function RatingModal({ isOpen, vehicle, drivers = AVAILABLE_DRIVERS, plates = [], onSubmitRating, onClose }) {
   const [selectedDriver, setSelectedDriver] = useState('');
   const [selectedPlate, setSelectedPlate] = useState('');
   const [selectedRating, setSelectedRating] = useState(null);
   const [hoveredRating, setHoveredRating] = useState(null);
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const plateOptions = plates.length > 0 ? plates : AVAILABLE_PLATES;
 
   useEffect(() => {
     if (!isOpen) {
@@ -243,7 +245,7 @@ export default function RatingModal({ isOpen, vehicle, drivers = AVAILABLE_DRIVE
               }}
             >
               <option value="" disabled>-- Pilih Nomor Plat Mobil --</option>
-              {AVAILABLE_PLATES.map(plate => (
+              {plateOptions.map(plate => (
                 <option key={plate} value={plate} style={{ color: '#0f172a' }}>
                   {plate}
                 </option>

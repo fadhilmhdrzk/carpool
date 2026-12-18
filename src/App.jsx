@@ -12,6 +12,7 @@ import Loading from './components/Loading';
 import ConfirmModal from './components/ConfirmModal';
 
 import { supabase } from './lib/supabase';
+import { INITIAL_VEHICLES } from './data/mockData';
 
 import {
   getStoredVehicles,
@@ -802,7 +803,8 @@ export default function App() {
           rating,
           ratingDescription,
           actualReturnTime,
-          driverName
+          driverName,
+          plateNumber
         })
       ]);
     } catch (err) {
