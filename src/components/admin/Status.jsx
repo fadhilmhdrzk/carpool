@@ -15,19 +15,25 @@ import {
   History,
   Users,
   MessageSquare,
-  Calendar
+  Calendar,
+  Plus,
+  Trash2
 } from 'lucide-react';
 import ConfirmModal from '../ConfirmModal';
 import TicketModal from '../TicketModal';
 import RatingModal from '../RatingModal';
-import { AVAILABLE_DRIVERS, getPlateNumber } from '../../data/mockData';
+import { getPlateNumber } from '../../data/mockData';
 
 export default function VehicleStatusPage({ 
   vehicles, 
   trips = [],
+  drivers = [],
   onUpdateVehicleStatus,
   onEditVehicleDetails,
-  onFinishTrip, 
+  onFinishTrip,
+  onAddDriver,
+  onEditDriver,
+  onDeleteDriver,
   showToast 
 }) {
   const [vehicleSearch, setVehicleSearch] = useState('');
@@ -53,11 +59,20 @@ export default function VehicleStatusPage({
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
     vehicle: null,
-    actionType: '' // 'finishDinas' | 'setService' | 'finishService'
+    driver: null,
+    actionType: '' // 'finishDinas' | 'setService' | 'finishService' | 'deleteDriver'
   });
 
   // Driver History Modal State
   const [driverHistoryModal, setDriverHistoryModal] = useState(null);
+
+  // CRUD Driver Modal State
+  const [driverModal, setDriverModal] = useState({
+    isOpen: false,
+    mode: 'add', // 'add' | 'edit'
+    driver: null,
+    name: ''
+  });
 
   // Filtered Vehicles
   const filteredVehicles = vehicles.filter(v => {
@@ -81,8 +96,17 @@ export default function VehicleStatusPage({
   };
 
   const handleExecuteAction = () => {
-    if (!confirmModal.vehicle || !confirmModal.actionType) return;
-    const { vehicle, actionType } = confirmModal;
+    if (!confirmModal.actionType) return;
+    const { vehicle, driver, actionType } = confirmModal;
+
+    if (actionType === 'deleteDriver' && driver) {
+      onDeleteDriver?.(driver.id);
+      showToast(`Driver "${driver.name}" dihapus dari daftar driver aktif (riwayat perjalanan tetap tersimpan).`, 'info');
+      setConfirmModal({ isOpen: false, vehicle: null, driver: null, actionType: '' });
+      return;
+    }
+
+    if (!vehicle) return;
 
     if (actionType === 'finishDinas') {
       // Buka rating modal terlebih dahulu sebelum menyelesaikan dinas
@@ -100,7 +124,33 @@ export default function VehicleStatusPage({
       showToast(`Perawatan ${vehicle.name} telah selesai! Mobil kembali TERSEDIA.`, 'success');
     }
 
-    setConfirmModal({ isOpen: false, vehicle: null, actionType: '' });
+    setConfirmModal({ isOpen: false, vehicle: null, driver: null, actionType: '' });
+  };
+
+  const handleSaveDriverModal = (e) => {
+    e.preventDefault();
+    const trimmed = driverModal.name.trim();
+    if (!trimmed) {
+      showToast('Nama driver wajib diisi!', 'warning');
+      return;
+    }
+    const isDuplicate = drivers.some(
+      d => d.name.toLowerCase() === trimmed.toLowerCase() &&
+        (driverModal.mode === 'add' || String(d.id) !== String(driverModal.driver?.id))
+    );
+    if (isDuplicate) {
+      showToast(`Driver dengan nama "${trimmed}" sudah ada!`, 'warning');
+      return;
+    }
+
+    if (driverModal.mode === 'add') {
+      onAddDriver?.(trimmed);
+      showToast(`Driver "${trimmed}" berhasil ditambahkan!`, 'success');
+    } else if (driverModal.driver) {
+      onEditDriver?.(driverModal.driver.id, trimmed);
+      showToast(`Nama driver diperbarui menjadi "${trimmed}"!`, 'success');
+    }
+    setDriverModal({ isOpen: false, mode: 'add', driver: null, name: '' });
   };
 
   // Handle rating, driver & plate submission setelah selesaikan dinas
@@ -402,9 +452,31 @@ export default function VehicleStatusPage({
               TABEL RATING & PERFORMA DRIVER OPERASIONAL
             </h3>
           </div>
-          <span style={{ fontSize: '0.75rem', color: '#1e40af', backgroundColor: '#dbeafe', padding: '3px 10px', borderRadius: '20px', fontWeight: 700 }}>
-            {AVAILABLE_DRIVERS.length} Driver Aktif
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.75rem', color: '#1e40af', backgroundColor: '#dbeafe', padding: '4px 10px', borderRadius: '20px', fontWeight: 700 }}>
+              {drivers.length} Driver Aktif
+            </span>
+            <button
+              type="button"
+              onClick={() => setDriverModal({ isOpen: true, mode: 'add', driver: null, name: '' })}
+              style={{
+                padding: '0.4rem 0.85rem',
+                fontSize: '0.775rem',
+                borderRadius: '8px',
+                border: 'none',
+                background: '#2563eb',
+                color: '#ffffff',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)'
+              }}
+            >
+              <Plus size={14} /> Tambah Driver
+            </button>
+          </div>
         </div>
 
         <div className="table-scroll-wrapper">
@@ -417,103 +489,156 @@ export default function VehicleStatusPage({
                 <th>Rata-Rata Rating Driver</th>
                 <th>Kategori Layanan</th>
                 <th>Riwayat Perjalanan</th>
+                <th>Aksi</th>
               </tr>
             </thead>
             <tbody>
-              {AVAILABLE_DRIVERS.map((driverName, idx) => {
-                const driverTrips = trips.filter(t => t.status === 'Selesai' && t.driverName === driverName);
-                const ratedTrips = driverTrips.filter(t => t.rating);
-                const avgRating = ratedTrips.length > 0
-                  ? ratedTrips.reduce((sum, t) => sum + t.rating, 0) / ratedTrips.length
-                  : 0;
+              {drivers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem', color: '#94a3b8', fontStyle: 'italic' }}>
+                    Belum ada driver aktif. Klik &ldquo;Tambah Driver&rdquo; untuk menambahkan.
+                  </td>
+                </tr>
+              ) : (
+                drivers.map((driverObj, idx) => {
+                  const driverName = driverObj.name;
+                  const driverTrips = trips.filter(t => t.status === 'Selesai' && t.driverName === driverName);
+                  const ratedTrips = driverTrips.filter(t => t.rating);
+                  const avgRating = ratedTrips.length > 0
+                    ? ratedTrips.reduce((sum, t) => sum + t.rating, 0) / ratedTrips.length
+                    : 0;
 
-                return (
-                  <tr key={driverName}>
-                    <td style={{ fontWeight: 600, color: '#64748b' }}>{idx + 1}</td>
-                    <td>
-                      <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.875rem' }}>
-                        {driverName}
-                      </div>
-                    </td>
-                    <td>
-                      <span style={{
-                        fontSize: '0.8rem',
-                        fontWeight: 700,
-                        backgroundColor: '#eff6ff',
-                        color: '#1d4ed8',
-                        padding: '0.2rem 0.55rem',
-                        borderRadius: '6px'
-                      }}>
-                        {driverTrips.length} Perjalanan
-                      </span>
-                    </td>
-                    <td>
-                      {ratedTrips.length > 0 ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <Star
-                                key={star}
-                                size={14}
-                                fill={star <= Math.round(avgRating) ? '#f59e0b' : 'none'}
-                                color={star <= Math.round(avgRating) ? '#f59e0b' : '#cbd5e1'}
-                              />
-                            ))}
-                          </div>
-                          <span style={{ fontWeight: 800, fontSize: '0.875rem', color: '#0f172a' }}>
-                            {avgRating % 1 === 0 ? avgRating : avgRating.toFixed(1)}
-                          </span>
-                          <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                            ({ratedTrips.length})
-                          </span>
+                  return (
+                    <tr key={driverObj.id || driverName}>
+                      <td style={{ fontWeight: 600, color: '#64748b' }}>{idx + 1}</td>
+                      <td>
+                        <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.875rem' }}>
+                          {driverName}
                         </div>
-                      ) : (
-                        <span style={{ color: '#94a3b8', fontSize: '0.8rem', fontStyle: 'italic' }}>
-                          Belum ada rating
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      {ratedTrips.length > 0 ? (
+                      </td>
+                      <td>
                         <span style={{
-                          fontSize: '0.75rem',
+                          fontSize: '0.8rem',
                           fontWeight: 700,
-                          color: avgRating <= 2 ? '#ef4444' : avgRating <= 3.9 ? '#d97706' : '#10b981',
-                          backgroundColor: avgRating <= 2 ? '#fef2f2' : avgRating <= 3.9 ? '#fffbeb' : '#ecfdf5',
-                          padding: '0.15rem 0.5rem',
-                          borderRadius: '6px',
-                          border: `1px solid ${avgRating <= 2 ? '#fecaca' : avgRating <= 3.9 ? '#fde68a' : '#a7f3d0'}`
-                        }}>
-                          {avgRating <= 2 ? 'Buruk' : avgRating <= 3.9 ? 'Baik' : 'Sangat Baik'}
-                        </span>
-                      ) : (
-                        <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>-</span>
-                      )}
-                    </td>
-                    <td>
-                      <button
-                        onClick={() => setDriverHistoryModal({ driverName, trips: driverTrips })}
-                        style={{
-                          padding: '0.35rem 0.65rem',
-                          fontSize: '0.75rem',
-                          borderRadius: '6px',
-                          background: '#eff6ff',
+                          backgroundColor: '#eff6ff',
                           color: '#1d4ed8',
-                          fontWeight: 700,
-                          border: '1px solid #93c5fd',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          boxShadow: '0 1px 3px rgba(37, 99, 235, 0.12)'
-                        }}
-                      >
-                        <History size={13} /> Riwayat
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+                          padding: '0.2rem 0.55rem',
+                          borderRadius: '6px'
+                        }}>
+                          {driverTrips.length} Perjalanan
+                        </span>
+                      </td>
+                      <td>
+                        {ratedTrips.length > 0 ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <Star
+                                  key={star}
+                                  size={14}
+                                  fill={star <= Math.round(avgRating) ? '#f59e0b' : 'none'}
+                                  color={star <= Math.round(avgRating) ? '#f59e0b' : '#cbd5e1'}
+                                />
+                              ))}
+                            </div>
+                            <span style={{ fontWeight: 800, fontSize: '0.875rem', color: '#0f172a' }}>
+                              {avgRating % 1 === 0 ? avgRating : avgRating.toFixed(1)}
+                            </span>
+                            <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                              ({ratedTrips.length})
+                            </span>
+                          </div>
+                        ) : (
+                          <span style={{ color: '#94a3b8', fontSize: '0.8rem', fontStyle: 'italic' }}>
+                            Belum ada rating
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {ratedTrips.length > 0 ? (
+                          <span style={{
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            color: avgRating <= 2 ? '#ef4444' : avgRating <= 3.9 ? '#d97706' : '#10b981',
+                            backgroundColor: avgRating <= 2 ? '#fef2f2' : avgRating <= 3.9 ? '#fffbeb' : '#ecfdf5',
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '6px',
+                            border: `1px solid ${avgRating <= 2 ? '#fecaca' : avgRating <= 3.9 ? '#fde68a' : '#a7f3d0'}`
+                          }}>
+                            {avgRating <= 2 ? 'Buruk' : avgRating <= 3.9 ? 'Baik' : 'Sangat Baik'}
+                          </span>
+                        ) : (
+                          <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>-</span>
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          onClick={() => setDriverHistoryModal({ driverName, trips: driverTrips })}
+                          style={{
+                            padding: '0.35rem 0.65rem',
+                            fontSize: '0.75rem',
+                            borderRadius: '6px',
+                            background: '#eff6ff',
+                            color: '#1d4ed8',
+                            fontWeight: 700,
+                            border: '1px solid #93c5fd',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            boxShadow: '0 1px 3px rgba(37, 99, 235, 0.12)'
+                          }}
+                        >
+                          <History size={13} /> Riwayat
+                        </button>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => setDriverModal({ isOpen: true, mode: 'edit', driver: driverObj, name: driverName })}
+                            style={{
+                              padding: '0.3rem 0.6rem',
+                              fontSize: '0.75rem',
+                              borderRadius: '6px',
+                              border: '1px solid #cbd5e1',
+                              background: '#ffffff',
+                              color: '#1e293b',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem'
+                            }}
+                          >
+                            <Edit3 size={12} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmModal({ isOpen: true, vehicle: null, driver: driverObj, actionType: 'deleteDriver' })}
+                            style={{
+                              padding: '0.3rem 0.6rem',
+                              fontSize: '0.75rem',
+                              borderRadius: '6px',
+                              border: '1px solid #fecaca',
+                              background: '#fef2f2',
+                              color: '#dc2626',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem'
+                            }}
+                            title="Hapus Driver (Riwayat Perjalanan Tetap Aman)"
+                          >
+                            <Trash2 size={12} /> Hapus
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -531,6 +656,7 @@ export default function VehicleStatusPage({
       <RatingModal
         isOpen={ratingModal.isOpen}
         vehicle={ratingModal.vehicle}
+        drivers={drivers.map(d => d.name)}
         onSubmitRating={handleSubmitRating}
         onClose={handleCloseRatingModal}
       />
@@ -539,16 +665,25 @@ export default function VehicleStatusPage({
       <ConfirmModal
         isOpen={confirmModal.isOpen}
         title={
+          confirmModal.actionType === 'deleteDriver' ? 'Konfirmasi Hapus Driver' :
           confirmModal.actionType === 'finishDinas' ? 'Konfirmasi Penyelesaian Dinas' :
           confirmModal.actionType === 'finishService' ? 'Konfirmasi Selesai Service' : 'Konfirmasi Set Service'
         }
         confirmText={
+          confirmModal.actionType === 'deleteDriver' ? 'Ya, Hapus Driver' :
           confirmModal.actionType === 'finishDinas' ? 'Ya, Selesaikan Dinas' :
           confirmModal.actionType === 'finishService' ? 'Ya, Selesai Service' : 'Ya, Set Service'
         }
-        confirmVariant={confirmModal.actionType === 'setService' ? 'warning' : 'emerald'}
+        confirmVariant={
+          confirmModal.actionType === 'deleteDriver' ? 'danger' :
+          confirmModal.actionType === 'setService' ? 'warning' : 'emerald'
+        }
         message={
-          confirmModal.vehicle && (
+          confirmModal.actionType === 'deleteDriver' && confirmModal.driver ? (
+            <div>
+              Apakah Anda yakin ingin menghapus driver <strong style={{ color: '#0f172a' }}>{confirmModal.driver.name}</strong> dari daftar driver aktif? Data riwayat perjalanan sebelumnya tetap aman tersimpan di <strong>Riwayat Perjalanan</strong>.
+            </div>
+          ) : confirmModal.vehicle && (
             <div>
               {confirmModal.actionType === 'finishDinas' && (
                 <>
@@ -573,8 +708,103 @@ export default function VehicleStatusPage({
           )
         }
         onConfirm={handleExecuteAction}
-        onClose={() => setConfirmModal({ isOpen: false, vehicle: null, actionType: '' })}
+        onClose={() => setConfirmModal({ isOpen: false, vehicle: null, driver: null, actionType: '' })}
       />
+
+      {/* Modal CRUD Tambah / Edit Driver */}
+      {driverModal.isOpen && (
+        <div
+          className="modal-overlay"
+          onClick={() => setDriverModal({ isOpen: false, mode: 'add', driver: null, name: '' })}
+        >
+          <div
+            className="modal-content"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '420px' }}
+          >
+            <div style={{
+              background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
+              color: '#ffffff',
+              padding: '1.15rem 1.4rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#ffffff' }}>
+                <UserCheck size={18} />
+                {driverModal.mode === 'add' ? 'Tambah Driver Baru' : 'Edit Nama Driver'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDriverModal({ isOpen: false, mode: 'add', driver: null, name: '' })}
+                style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDriverModal} style={{ padding: '1.4rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+                  Nama Driver Operasional *
+                </label>
+                <input
+                  type="text"
+                  value={driverModal.name}
+                  onChange={(e) => setDriverModal({ ...driverModal, name: e.target.value })}
+                  placeholder="Contoh: Budi Santoso"
+                  required
+                  style={{
+                    width: '100%',
+                    padding: '0.6rem 0.85rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.875rem',
+                    boxSizing: 'border-box'
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setDriverModal({ isOpen: false, mode: 'add', driver: null, name: '' })}
+                  style={{
+                    padding: '0.55rem 1rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#475569',
+                    fontWeight: 600,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  style={{
+                    padding: '0.55rem 1.1rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#2563eb',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem'
+                  }}
+                >
+                  <Save size={15} /> Simpan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Edit Vehicle Details Modal Pop-up */}
       {editModal.isOpen && editModal.vehicle && (

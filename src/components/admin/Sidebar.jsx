@@ -3,6 +3,7 @@ import {
   LayoutDashboard, 
   Car, 
   FileText, 
+  Users,
   LogOut,
   Menu,
   X
@@ -13,7 +14,8 @@ export default function AdminSidebar({
   onNavigateTo, 
   onAdminLogout,
   vehicleCount = 12,
-  tripCount = 0
+  tripCount = 0,
+  employeeCount = 0
 }) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
@@ -109,6 +111,20 @@ export default function AdminSidebar({
             </div>
             {tripCount > 0 && (
               <span className="sidebar-badge alt">{tripCount}</span>
+            )}
+          </button>
+
+          {/* Menu Item 4: DATA KARYAWAN */}
+          <button
+            className={`sidebar-nav-item ${currentPage === 'admin-employees' ? 'active' : ''}`}
+            onClick={() => handleNavClick('admin-employees')}
+          >
+            <div className="sidebar-nav-left">
+              <Users size={20} />
+              <span>DATA KARYAWAN</span>
+            </div>
+            {employeeCount > 0 && (
+              <span className="sidebar-badge">{employeeCount}</span>
             )}
           </button>
         </nav>

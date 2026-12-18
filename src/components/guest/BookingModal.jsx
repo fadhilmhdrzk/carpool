@@ -23,6 +23,7 @@ export default function BookingFormModal({
   isOpen, 
   onClose, 
   vehicles = [], 
+  departments = BANK_DEPARTMENTS,
   initialVehicle = null, 
   onSubmit, 
   showToast 
@@ -41,7 +42,7 @@ export default function BookingFormModal({
   const [isConfirming, setIsConfirming] = useState(false);
 
   // Flatten all employees across departments for autocomplete search
-  const allEmployees = BANK_DEPARTMENTS.flatMap(dept => 
+  const allEmployees = departments.flatMap(dept => 
     dept.employees.map(emp => ({
       ...emp,
       deptId: dept.id,
@@ -79,7 +80,7 @@ export default function BookingFormModal({
 
   if (!isOpen) return null;
 
-  const currentDepartment = BANK_DEPARTMENTS.find(d => d.id === selectedDeptId);
+  const currentDepartment = departments.find(d => d.id === selectedDeptId);
   const activeVehicle = vehicles.find(v => v.id === selectedVehicleId) || initialVehicle;
 
   const handleDepartmentChange = (e) => {
@@ -550,7 +551,7 @@ export default function BookingFormModal({
                   <option value="" disabled style={{ color: "#6c757d" }}>
                     -- Pilih Unit / Departemen Anda --
                   </option>
-                  {BANK_DEPARTMENTS.map((dept) => (
+                  {departments.map((dept) => (
                     <option key={dept.id} value={dept.id} style={{ color: "#000" }}>
                       {dept.name} ({dept.code})
                     </option>

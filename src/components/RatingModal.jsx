@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Star, X, Send, MessageSquare, UserCheck, Car } from 'lucide-react';
 import { AVAILABLE_DRIVERS, AVAILABLE_PLATES } from '../data/mockData';
 
-export default function RatingModal({ isOpen, vehicle, onSubmitRating, onClose }) {
+export default function RatingModal({ isOpen, vehicle, drivers = AVAILABLE_DRIVERS, onSubmitRating, onClose }) {
   const [selectedDriver, setSelectedDriver] = useState('');
   const [selectedPlate, setSelectedPlate] = useState('');
   const [selectedRating, setSelectedRating] = useState(null);
@@ -201,7 +201,7 @@ export default function RatingModal({ isOpen, vehicle, onSubmitRating, onClose }
               }}
             >
               <option value="" disabled>-- Pilih Nama Driver --</option>
-              {AVAILABLE_DRIVERS.map(driver => (
+              {drivers.map(driver => (
                 <option key={driver} value={driver} style={{ color: '#0f172a' }}>
                   {driver}
                 </option>

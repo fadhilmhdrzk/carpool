@@ -20,6 +20,7 @@ import TimePicker from '../TimePicker';
 export default function AdminDashboardPage({ 
   vehicles, 
   trips, 
+  departments = BANK_DEPARTMENTS,
   onAddTrip, 
   onNavigateTo,
   showToast 
@@ -49,7 +50,7 @@ export default function AdminDashboardPage({
   const maintenanceCount = vehicles.filter(v => v.status === 'Perawatan').length;
 
   // Selected Department object
-  const currentDepartment = BANK_DEPARTMENTS.find(d => d.id === selectedDeptId);
+  const currentDepartment = departments.find(d => d.id === selectedDeptId);
 
   // Toggle companion checkbox selection
   const handleCompanionToggle = (empName) => {

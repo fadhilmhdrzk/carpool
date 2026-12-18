@@ -6,6 +6,7 @@ import Login from './components/admin/Login';
 import Dashboard from './components/admin/Dashboard';
 import Status from './components/admin/Status';
 import History from './components/admin/History';
+import Employees from './components/admin/Employees';
 import Toast from './components/Toast';
 import Loading from './components/Loading';
 import ConfirmModal from './components/ConfirmModal';
@@ -17,6 +18,10 @@ import {
   saveStoredVehicles,
   getStoredTrips,
   saveStoredTrips,
+  getStoredDepartments,
+  saveStoredDepartments,
+  getStoredDrivers,
+  saveStoredDrivers,
   resetAllDataToDefault
 } from './utils/storage';
 import {
@@ -28,6 +33,21 @@ import {
   fetchVehiclesFromSupabase,
   updateVehicleInSupabase
 } from './lib/vehiclesService';
+import {
+  fetchDriversFromSupabase,
+  insertDriverToSupabase,
+  updateDriverInSupabase,
+  deleteDriverFromSupabase
+} from './lib/driversService';
+import {
+  fetchEmployeesFromSupabase,
+  groupEmployeesIntoDepartments,
+  insertEmployeeToSupabase,
+  updateEmployeeInSupabase,
+  deleteEmployeeFromSupabase,
+  renameDepartmentInSupabase,
+  deleteDepartmentFromSupabase
+} from './lib/employeesService';
 
 import './App.css';
 
@@ -38,6 +58,7 @@ const pathToPage = (path) => {
   if (cleanPath === '/admin/dashboard') return 'admin-dashboard';
   if (cleanPath === '/admin/status-mobil' || cleanPath === '/admin/vehicles') return 'admin-vehicles';
   if (cleanPath === '/admin/riwayat' || cleanPath === '/admin/history') return 'admin-history';
+  if (cleanPath === '/admin/karyawan' || cleanPath === '/admin/employees') return 'admin-employees';
   return 'guest';
 };
 
@@ -47,6 +68,7 @@ const pageToPath = (page) => {
     case 'admin-dashboard': return '/admin/dashboard';
     case 'admin-vehicles': return '/admin/status-mobil';
     case 'admin-history': return '/admin/riwayat';
+    case 'admin-employees': return '/admin/karyawan';
     default: return '/';
   }
 };
@@ -60,6 +82,8 @@ export default function App() {
 
   const [vehicles, setVehicles] = useState([]);
   const [trips, setTrips] = useState([]);
+  const [departments, setDepartments] = useState(() => getStoredDepartments());
+  const [drivers, setDrivers] = useState(() => getStoredDrivers());
 
   const [toasts, setToasts] = useState([]);
 
@@ -70,10 +94,23 @@ export default function App() {
     // Load data armada & trips dari Supabase & localStorage (dengan penggabungan pintar)
     const loadInitialData = async () => {
       try {
-        const [dbVehicles, dbTrips] = await Promise.all([
+        const [dbVehicles, dbTrips, dbDrivers, dbEmployees] = await Promise.all([
           fetchVehiclesFromSupabase(),
-          fetchTripsFromSupabase()
+          fetchTripsFromSupabase(),
+          fetchDriversFromSupabase(),
+          fetchEmployeesFromSupabase()
         ]);
+
+        if (Array.isArray(dbDrivers)) {
+          setDrivers(dbDrivers);
+          saveStoredDrivers(dbDrivers);
+        }
+
+        if (Array.isArray(dbEmployees) && dbEmployees.length > 0) {
+          const groupedDepts = groupEmployeesIntoDepartments(dbEmployees, getStoredDepartments());
+          setDepartments(groupedDepts);
+          saveStoredDepartments(groupedDepts);
+        }
 
         const localVehicles = getStoredVehicles();
         const localTrips = getStoredTrips();
@@ -204,8 +241,12 @@ export default function App() {
       if (!e.key || e.key.includes('bank_carpool')) {
         const freshVehicles = getStoredVehicles();
         const freshTrips = getStoredTrips();
+        const freshDepartments = getStoredDepartments();
+        const freshDrivers = getStoredDrivers();
         setVehicles(freshVehicles);
         setTrips(freshTrips);
+        setDepartments(freshDepartments);
+        setDrivers(freshDrivers);
       }
     };
     window.addEventListener('storage', handleStorageSync);
@@ -219,6 +260,12 @@ export default function App() {
           loadInitialData();
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, () => {
+          loadInitialData();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'drivers' }, () => {
+          loadInitialData();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'employees' }, () => {
           loadInitialData();
         })
         .subscribe();
@@ -400,7 +447,202 @@ export default function App() {
       const reset = resetAllDataToDefault();
       setVehicles(reset.vehicles);
       setTrips(reset.trips);
+      setDepartments(reset.departments);
       showToast('Seluruh data berhasil direset ke default!', 'success');
+    }
+  };
+
+  // --- CRUD 1: Departemen ---
+  const handleAddDepartment = ({ name, code }) => {
+    const newDept = {
+      id: `dept-${Date.now()}`,
+      name,
+      code,
+      employees: []
+    };
+    const updated = [...departments, newDept];
+    setDepartments(updated);
+    saveStoredDepartments(updated);
+  };
+
+  const handleEditDepartment = async (deptId, { name, code }) => {
+    const oldDept = departments.find(d => d.id === deptId);
+    const updated = departments.map(d =>
+      d.id === deptId ? { ...d, name, code } : d
+    );
+    setDepartments(updated);
+    saveStoredDepartments(updated);
+
+    if (oldDept && oldDept.name !== name) {
+      const { error } = await renameDepartmentInSupabase(oldDept.name, name);
+      if (error) showToast(`Gagal update departemen di Supabase: ${error}`, 'error');
+    }
+  };
+
+  const handleDeleteDepartment = async (deptId) => {
+    const targetDept = departments.find(d => d.id === deptId);
+    const updated = departments.filter(d => d.id !== deptId);
+    setDepartments(updated);
+    saveStoredDepartments(updated);
+
+    if (targetDept) {
+      const { error } = await deleteDepartmentFromSupabase(targetDept.name);
+      if (error) showToast(`Gagal hapus departemen di Supabase: ${error}`, 'error');
+    }
+  };
+
+  // --- CRUD 2: Karyawan per Departemen ---
+  const handleAddEmployee = async (deptId, { name, position }) => {
+    const targetDept = departments.find(d => d.id === deptId);
+    const tempId = `emp-${Date.now()}`;
+    const newEmp = {
+      id: tempId,
+      name,
+      position,
+    };
+    const updated = departments.map(d =>
+      d.id === deptId
+        ? { ...d, employees: [...(d.employees || []), newEmp] }
+        : d
+    );
+    setDepartments(updated);
+    saveStoredDepartments(updated);
+
+    if (targetDept) {
+      const { data: dbEmp, error } = await insertEmployeeToSupabase({
+        nama: name,
+        departemen: targetDept.name,
+        jabatan: position,
+      });
+      if (error) {
+        showToast(`Gagal simpan karyawan ke Supabase: ${error}`, 'error');
+        return;
+      }
+      if (dbEmp && dbEmp.id) {
+        setDepartments(prev => {
+          const synced = prev.map(d =>
+            d.id === deptId
+              ? {
+                  ...d,
+                  employees: (d.employees || []).map(e =>
+                    e.id === tempId ? { ...e, id: dbEmp.id } : e
+                  ),
+                }
+              : d
+          );
+          saveStoredDepartments(synced);
+          return synced;
+        });
+      }
+    }
+  };
+
+  const handleEditEmployee = async (originalDeptId, targetDeptId, empId, { name, position }) => {
+    const targetDept = departments.find(d => d.id === targetDeptId);
+    let movedEmp = null;
+    if (originalDeptId === targetDeptId) {
+      const updated = departments.map(d =>
+        d.id === targetDeptId
+          ? {
+              ...d,
+              employees: (d.employees || []).map(emp =>
+                emp.id === empId ? { ...emp, name, position } : emp
+              )
+            }
+          : d
+      );
+      setDepartments(updated);
+      saveStoredDepartments(updated);
+    } else {
+      const withoutOld = departments.map(d => {
+        if (d.id !== originalDeptId) return d;
+        const found = (d.employees || []).find(emp => emp.id === empId);
+        if (found) movedEmp = { ...found, name, position };
+        return {
+          ...d,
+          employees: (d.employees || []).filter(emp => emp.id !== empId)
+        };
+      });
+
+      const updated = withoutOld.map(d =>
+        d.id === targetDeptId && movedEmp
+          ? { ...d, employees: [...(d.employees || []), movedEmp] }
+          : d
+      );
+      setDepartments(updated);
+      saveStoredDepartments(updated);
+    }
+
+    if (targetDept) {
+      const { error } = await updateEmployeeInSupabase(empId, {
+        nama: name,
+        departemen: targetDept.name,
+        jabatan: position,
+      });
+      if (error) showToast(`Gagal update karyawan di Supabase: ${error}`, 'error');
+    }
+  };
+
+  const handleDeleteEmployee = async (deptId, empId) => {
+    const updated = departments.map(d =>
+      d.id === deptId
+        ? { ...d, employees: (d.employees || []).filter(emp => emp.id !== empId) }
+        : d
+    );
+    setDepartments(updated);
+    saveStoredDepartments(updated);
+
+    const { error } = await deleteEmployeeFromSupabase(empId);
+    if (error) showToast(`Gagal hapus karyawan di Supabase: ${error}`, 'error');
+  };
+
+  // --- CRUD 3: Driver Operasional (Supabase + localStorage, tidak menghapus histori trips) ---
+  const handleAddDriver = async (name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const tempId = `drv-${Date.now()}`;
+    const optimisticDriver = { id: tempId, name: trimmed };
+    const updated = [...drivers, optimisticDriver];
+    setDrivers(updated);
+    saveStoredDrivers(updated);
+
+    const { data: dbDriver, error } = await insertDriverToSupabase(trimmed);
+    if (error) {
+      showToast(`Gagal simpan driver ke Supabase: ${error}`, 'error');
+      return;
+    }
+    if (dbDriver && dbDriver.id) {
+      setDrivers(prev => {
+        const synced = prev.map(d => (d.id === tempId ? dbDriver : d));
+        saveStoredDrivers(synced);
+        return synced;
+      });
+    }
+  };
+
+  const handleEditDriver = async (driverId, newName) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const updated = drivers.map(d =>
+      String(d.id) === String(driverId) ? { ...d, name: trimmed } : d
+    );
+    setDrivers(updated);
+    saveStoredDrivers(updated);
+
+    const { error } = await updateDriverInSupabase(driverId, trimmed);
+    if (error) {
+      showToast(`Gagal update driver di Supabase: ${error}`, 'error');
+    }
+  };
+
+  const handleDeleteDriver = async (driverId) => {
+    const updated = drivers.filter(d => String(d.id) !== String(driverId));
+    setDrivers(updated);
+    saveStoredDrivers(updated);
+
+    const { error } = await deleteDriverFromSupabase(driverId);
+    if (error) {
+      showToast(`Gagal hapus driver di Supabase: ${error}`, 'error');
     }
   };
 
@@ -593,6 +835,7 @@ export default function App() {
   };
 
   const isAdminView = currentPage.startsWith('admin') && isAdminAuthenticated;
+  const totalEmployeeCount = departments.reduce((sum, d) => sum + (d.employees?.length || 0), 0);
 
   return (
     <div className="app-root">
@@ -606,6 +849,7 @@ export default function App() {
             onAdminLogout={() => setIsLogoutModalOpen(true)}
             vehicleCount={vehicles.length}
             tripCount={trips.filter(t => t.status === 'Selesai').length}
+            employeeCount={totalEmployeeCount}
           />
 
           {/* Right Main Content Area */}
@@ -616,6 +860,7 @@ export default function App() {
                 {currentPage === 'admin-dashboard' && 'DASHBOARD'}
                 {currentPage === 'admin-vehicles' && 'TABEL STATUS MOBIL'}
                 {currentPage === 'admin-history' && 'RIWAYAT PERJALANAN'}
+                {currentPage === 'admin-employees' && 'DATA KARYAWAN & DEPARTEMEN'}
               </div>
             </header>
 
@@ -625,6 +870,7 @@ export default function App() {
                 <Dashboard
                   vehicles={vehicles}
                   trips={trips}
+                  departments={departments}
                   onAddTrip={handleAddTrip}
                   onNavigateTo={handleNavigateTo}
                   showToast={showToast}
@@ -634,15 +880,31 @@ export default function App() {
                 <Status
                   vehicles={vehicles}
                   trips={trips}
+                  drivers={drivers}
                   onUpdateVehicleStatus={handleUpdateVehicleStatus}
                   onEditVehicleDetails={handleEditVehicleDetails}
                   onFinishTrip={handleFinishTrip}
+                  onAddDriver={handleAddDriver}
+                  onEditDriver={handleEditDriver}
+                  onDeleteDriver={handleDeleteDriver}
                   showToast={showToast}
                 />
               )}
               {currentPage === 'admin-history' && (
                 <History
                   trips={trips}
+                  showToast={showToast}
+                />
+              )}
+              {currentPage === 'admin-employees' && (
+                <Employees
+                  departments={departments}
+                  onAddDepartment={handleAddDepartment}
+                  onEditDepartment={handleEditDepartment}
+                  onDeleteDepartment={handleDeleteDepartment}
+                  onAddEmployee={handleAddEmployee}
+                  onEditEmployee={handleEditEmployee}
+                  onDeleteEmployee={handleDeleteEmployee}
                   showToast={showToast}
                 />
               )}
@@ -668,6 +930,7 @@ export default function App() {
               <Home
                 vehicles={vehicles}
                 trips={trips}
+                departments={departments}
                 onSubmitRequest={handleAddTrip}
                 showToast={showToast}
               />

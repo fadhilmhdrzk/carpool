@@ -16,6 +16,7 @@ import BookingModal from './BookingModal';
 export default function Home({ 
   vehicles = [], 
   trips = [],
+  departments,
   onSubmitRequest, 
   showToast 
 }) {
@@ -140,6 +141,7 @@ export default function Home({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         vehicles={vehicles}
+        departments={departments}
         initialVehicle={selectedVehicleForModal}
         onSubmit={onSubmitRequest}
         showToast={showToast}
