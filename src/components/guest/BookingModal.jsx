@@ -156,6 +156,9 @@ export default function BookingFormModal({
       setSelectedDeptId('');
       setSelectedCompanions([]);
       setDestination('');
+    } catch (err) {
+      console.error('Booking submit error:', err);
+      if (showToast) showToast('Terjadi kesalahan saat mengirim pengajuan. Silakan coba lagi.', 'error');
     } finally {
       setIsSubmitting(false);
     }

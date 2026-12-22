@@ -11,7 +11,7 @@ import Toast from './components/Toast';
 import Loading from './components/Loading';
 import ConfirmModal from './components/ConfirmModal';
 
-import { supabase } from './lib/supabase';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { INITIAL_VEHICLES } from './data/mockData';
 
 import {
