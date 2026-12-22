@@ -37,7 +37,7 @@ export default function Login({ onLoginSuccess, onBackToGuest, showToast }) {
       if (authError) {
         // Tangani error autentikasi spesifik
         if (authError.message.includes('Invalid API key')) {
-          setError('API Key Supabase tidak valid (salah/kadaluarsa). Periksa file .env atau klik tombol Mode Offline di bawah.');
+          setError('API Key Supabase tidak valid (salah/kadaluarsa). Periksa file .env.');
         } else if (authError.message.includes('Invalid login credentials')) {
           setError('Email atau Password salah! Silakan coba lagi.');
         } else if (authError.message.includes('Email not confirmed')) {
@@ -74,11 +74,6 @@ export default function Login({ onLoginSuccess, onBackToGuest, showToast }) {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleOfflineLogin = () => {
-    showToast('Masuk ke Mode Admin (Offline / Local Storage)!', 'info');
-    onLoginSuccess();
   };
 
   return (
@@ -187,30 +182,6 @@ export default function Login({ onLoginSuccess, onBackToGuest, showToast }) {
               )}
             </button>
           </form>
-
-          <button
-            onClick={handleOfflineLogin}
-            disabled={isLoading}
-            style={{
-              width: '100%',
-              padding: '0.65rem',
-              background: '#f1f5f9',
-              border: '1px solid #cbd5e1',
-              borderRadius: '8px',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              color: '#334155',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.4rem',
-              marginBottom: '0.5rem',
-              transition: 'all 0.2s',
-            }}
-          >
-            ⚡ Masuk Mode Offline / Demo (Tanpa Supabase)
-          </button>
 
           <button
             onClick={onBackToGuest}
