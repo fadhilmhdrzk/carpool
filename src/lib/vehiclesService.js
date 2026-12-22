@@ -69,3 +69,47 @@ export const updateVehicleInSupabase = async (vehicleId, updates) => {
     console.error('Supabase vehicle update error:', err);
   }
 };
+
+// Klaim mobil secara atomik: hanya berhasil jika status di DB masih 'Tersedia'
+export const claimVehicleInSupabase = async (vehicleId, updates) => {
+  try {
+    const dbPayload = {
+      status: updates.status || 'Terpakai',
+      current_borrower: updates.currentBorrower || null,
+      current_department: updates.currentDepartment || null,
+      current_return_time: updates.currentReturnTime || null,
+    };
+
+    const { data, error } = await supabase
+      .from('vehicles')
+      .update(dbPayload)
+      .eq('id', vehicleId)
+      .eq('status', 'Tersedia')
+      .select();
+
+    if (error) {
+      console.error('Error claiming vehicle in Supabase:', error);
+      return { claimed: false, currentVehicle: null, error: error.message };
+    }
+
+    if (data && data.length > 0) {
+      return { claimed: true, vehicle: mapDbVehicleToFrontend(data[0]), error: null };
+    }
+
+    // Jika 0 baris terupdate, berarti status di DB sudah bukan 'Tersedia'
+    const { data: latest } = await supabase
+      .from('vehicles')
+      .select('*')
+      .eq('id', vehicleId)
+      .maybeSingle();
+
+    return {
+      claimed: false,
+      currentVehicle: latest ? mapDbVehicleToFrontend(latest) : null,
+      error: null,
+    };
+  } catch (err) {
+    console.error('Supabase vehicle claim error:', err);
+    return { claimed: false, currentVehicle: null, error: err.message || 'Koneksi gagal' };
+  }
+};

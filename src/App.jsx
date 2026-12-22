@@ -32,7 +32,8 @@ import {
 } from './lib/tripsService';
 import {
   fetchVehiclesFromSupabase,
-  updateVehicleInSupabase
+  updateVehicleInSupabase,
+  claimVehicleInSupabase
 } from './lib/vehiclesService';
 import {
   fetchDriversFromSupabase,
@@ -648,10 +649,92 @@ export default function App() {
   };
 
   // Create new Trip / Booking (Used by both Admin & Guest)
-  const handleAddTrip = (newTrip) => {
-    // 1. Update state lokal & localStorage LANGSUNG INSTAN (< 10ms) agar UI langsung berubah tanpa delay
+  const handleAddTrip = async (newTrip) => {
+    const targetVehicle = vehicles.find(v => String(v.id) === String(newTrip.vehicleId));
+    if (targetVehicle && targetVehicle.status !== 'Tersedia') {
+      showToast(
+        `Maaf, ${newTrip.vehicleName} sedang ${targetVehicle.status.toLowerCase()}${targetVehicle.currentBorrower ? ` oleh ${targetVehicle.currentBorrower}` : ''}.`,
+        'error'
+      );
+      return false;
+    }
+
+    if (isSupabaseConfigured) {
+      // Klaim mobil secara atomik di DB (hanya berhasil jika status di DB masih 'Tersedia')
+      const claimResult = await claimVehicleInSupabase(newTrip.vehicleId, {
+        status: 'Terpakai',
+        currentBorrower: newTrip.borrowerName,
+        currentDepartment: newTrip.department,
+        currentReturnTime: newTrip.returnTime,
+      });
+
+      if (!claimResult.claimed) {
+        if (claimResult.currentVehicle) {
+          setVehicles(prev => {
+            const synced = prev.map(v =>
+              String(v.id) === String(newTrip.vehicleId) ? claimResult.currentVehicle : v
+            );
+            saveStoredVehicles(synced);
+            return synced;
+          });
+        }
+
+        if (claimResult.error) {
+          showToast(`Gagal memproses peminjaman: ${claimResult.error}`, 'error');
+        } else {
+          const borrowerInfo = claimResult.currentVehicle?.currentBorrower
+            ? ` oleh ${claimResult.currentVehicle.currentBorrower}`
+            : '';
+          showToast(
+            `Maaf, ${newTrip.vehicleName} baru saja dipinjam${borrowerInfo}. Silakan pilih mobil lain.`,
+            'error'
+          );
+        }
+        return false;
+      }
+
+      const dbTrip = await insertTripToSupabase(newTrip);
+      if (!dbTrip) {
+        // Rollback status mobil jika insert trip gagal
+        await updateVehicleInSupabase(newTrip.vehicleId, {
+          status: 'Tersedia',
+          currentBorrower: null,
+          currentDepartment: null,
+          currentReturnTime: null,
+        });
+        showToast('Gagal menyimpan data perjalanan ke server. Silakan coba lagi.', 'error');
+        return false;
+      }
+
+      const savedTrip = dbTrip;
+      setTrips(prev => {
+        const updated = [savedTrip, ...prev.filter(t => t.id !== savedTrip.id && t.id !== newTrip.id)];
+        saveStoredTrips(updated);
+        return updated;
+      });
+
+      setVehicles(prev => {
+        const updated = prev.map(v =>
+          String(v.id) === String(newTrip.vehicleId)
+            ? (claimResult.vehicle || {
+                ...v,
+                status: 'Terpakai',
+                currentBorrower: newTrip.borrowerName,
+                currentDepartment: newTrip.department,
+                currentReturnTime: newTrip.returnTime,
+              })
+            : v
+        );
+        saveStoredVehicles(updated);
+        return updated;
+      });
+
+      showToast(`Pengajuan ${newTrip.vehicleName} atas nama ${newTrip.borrowerName} berhasil dikirim!`, 'success');
+      return true;
+    }
+
+    // Mode offline / tanpa Supabase: update state lokal & localStorage langsung
     const updatedTrips = [newTrip, ...trips.filter(t => t.id !== newTrip.id && t.ticketCode !== newTrip.ticketCode)];
-    
     const updatedVehicles = vehicles.map(v => {
       if (String(v.id) === String(newTrip.vehicleId)) {
         return {
@@ -672,25 +755,7 @@ export default function App() {
     saveStoredVehicles(updatedVehicles);
 
     showToast(`Pengajuan ${newTrip.vehicleName} atas nama ${newTrip.borrowerName} berhasil dikirim!`, 'success');
-
-    // 2. Simpan ke Supabase database secara asynchronous di background
-    // Update status armada di DB terlebih dahulu baru insert data trip ke DB
-    updateVehicleInSupabase(newTrip.vehicleId, {
-      status: 'Terpakai',
-      currentBorrower: newTrip.borrowerName,
-      currentDepartment: newTrip.department,
-      currentReturnTime: newTrip.returnTime,
-    }).then(() => {
-      return insertTripToSupabase(newTrip);
-    }).then(dbTrip => {
-      if (dbTrip && dbTrip.id) {
-        setTrips(prev => {
-          const updated = prev.map(t => (t.id === newTrip.id ? dbTrip : t));
-          saveStoredTrips(updated);
-          return updated;
-        });
-      }
-    }).catch(err => console.warn('Supabase trip create error:', err));
+    return true;
   };
 
   // Admin: Update vehicle status manually

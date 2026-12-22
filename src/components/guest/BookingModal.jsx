@@ -40,6 +40,7 @@ export default function BookingFormModal({
 
   // Validation step state
   const [isConfirming, setIsConfirming] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Flatten all employees across departments for autocomplete search
   const allEmployees = departments.flatMap(dept => 
@@ -109,14 +110,18 @@ export default function BookingFormModal({
       if (showToast) showToast('Mobil yang dipilih sedang dalam perawatan!', 'error');
       return;
     }
+    if (vehicleObj.status !== 'Tersedia') {
+      if (showToast) showToast('Mobil yang dipilih baru saja dipinjam! Silakan pilih mobil lain.', 'error');
+      return;
+    }
 
     // Move to Validation Step
     setIsConfirming(true);
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
+    if (isSubmitting) return;
     const vehicleObj = vehicles.find(v => String(v.id) === String(selectedVehicleId)) || activeVehicle;
-    const ticketCode = `CP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const newTrip = {
       id: `trip-${Date.now()}`,
@@ -135,15 +140,25 @@ export default function BookingFormModal({
       createdAt: new Date().toISOString(),
     };
 
-    onSubmit(newTrip);
-    setIsConfirming(false);
-    onClose();
+    setIsSubmitting(true);
+    try {
+      const success = await onSubmit(newTrip);
+      if (success === false) {
+        setIsConfirming(false);
+        return;
+      }
 
-    // Reset Form
-    setBorrowerName('');
-    setSelectedDeptId('');
-    setSelectedCompanions([]);
-    setDestination('');
+      setIsConfirming(false);
+      onClose();
+
+      // Reset Form
+      setBorrowerName('');
+      setSelectedDeptId('');
+      setSelectedCompanions([]);
+      setDestination('');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCloseModal = () => {
@@ -350,6 +365,7 @@ export default function BookingFormModal({
               <button
                 type="button"
                 onClick={() => setIsConfirming(false)}
+                disabled={isSubmitting}
                 style={{
                   flex: 1,
                   padding: '0.75rem',
@@ -359,7 +375,8 @@ export default function BookingFormModal({
                   color: '#475569',
                   fontWeight: 600,
                   fontSize: '0.9rem',
-                  cursor: 'pointer',
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: isSubmitting ? 0.6 : 1,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -372,6 +389,7 @@ export default function BookingFormModal({
               <button
                 type="button"
                 onClick={handleFinalSubmit}
+                disabled={isSubmitting}
                 style={{
                   flex: 2,
                   padding: '0.75rem',
@@ -381,7 +399,8 @@ export default function BookingFormModal({
                   border: 'none',
                   fontWeight: 700,
                   fontSize: '0.9rem',
-                  cursor: 'pointer',
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: isSubmitting ? 0.7 : 1,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -389,7 +408,7 @@ export default function BookingFormModal({
                   boxShadow: '0 4px 12px rgba(22, 163, 74, 0.3)'
                 }}
               >
-                <CheckCircle2 size={18} /> Ya, Konfirmasi & Kirim
+                <CheckCircle2 size={18} /> {isSubmitting ? 'Memproses...' : 'Ya, Konfirmasi & Kirim'}
               </button>
             </div>
           </div>
